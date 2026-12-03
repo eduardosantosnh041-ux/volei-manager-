@@ -1,0 +1,82 @@
+  printf("\n========== CLASSIFICACAO ==========\n");
+
+    printf("%-4s %-18s %3s %3s %3s %4s\n",
+        "POS", "EQUIPE", "PJ", "V", "D", "PTS");
+
+    for (i = 0; i < TIMES; i++) {
+
+        int t = ordem[i];
+        int pj = vitorias[t] + derrotas[t];
+
+        printf("%-4d %-18s %3d %3d %3d %4d\n",
+            i + 1,
+            times[t].nome,
+            pj,
+            vitorias[t],
+            derrotas[t],
+            pontos[t]);
+    }
+
+    printf("===================================\n");
+}
+
+int main() {
+
+    int opcao;
+
+    do {
+
+        printf("\n");
+        printf("=================================\n");
+        printf("       VOLEI MANAGER\n");
+        printf("       SERIE OURO\n");
+        printf("=================================\n");
+
+        printf("1 - Ver equipes\n");
+        printf("2 - Ver rodadas e partidas\n");
+        printf("3 - Adicionar/alterar resultados\n");
+        printf("4 - Classificacao\n");
+        printf("0 - Sair\n");
+
+        printf("\nEscolha: ");
+        scanf("%d", &opcao);
+
+        switch (opcao) {
+
+            case 1:
+
+                printf("\n===== EQUIPES CADASTRADAS =====\n");
+
+                for (int i = 0; i < TIMES; i++) {
+
+                    printf("\n%d - %s\n", i + 1, times[i].nome);
+                    printf("Escola: %s\n", times[i].escola);
+                    printf("Treinador: %s\n", times[i].treinador);
+                }
+
+                break;
+
+            case 2:
+                listarRodadas();
+                break;
+
+            case 3:
+                adicionarResultado();
+                break;
+
+            case 4:
+                classificacao();
+                break;
+
+            case 0:
+                printf("\nEncerrando campeonato...\n");
+                break;
+
+            default:
+                printf("\nOpcao invalida!\n");
+        }
+
+    } while (opcao != 0);
+
+    return 0;
+}

@@ -1,0 +1,776 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_TIMES 20
+#define MAX_JOGADORES 600
+#define MAX_PARTIDAS 380
+
+typedef struct {
+    int id;
+    char nome[60];
+    char cidade[50];
+    char treinador[60];
+} Time;
+
+typedef struct {
+    int id;
+    char nome[80];
+    int idade;
+    int camisa;
+    int idTime;
+} Jogador;
+
+typedef struct {
+    int rodada;
+    int mandante;   /* indice do time no vetor */
+    int visitante;  /* indice do time no vetor */
+    int golsMandante;
+    int golsVisitante;
+    int realizada;
+} Partida;
+
+Time times[MAX_TIMES];
+Jogador jogadores[MAX_JOGADORES];
+Partida partidas[MAX_PARTIDAS];
+
+int qtdTimes = 0;
+int qtdJogadores = 0;
+int qtdPartidas = 0;
+
+/* ---------- Entrada de dados ---------- */
+
+void lerTexto(const char *mensagem, char *destino, int tamanho) {
+    printf("%s", mensagem);
+    if (fgets(destino, tamanho, stdin) != NULL) {
+        destino[strcspn(destino, "\n")] = '\0';
+    }
+}
+
+int lerInteiro(const char *mensagem) {
+    char linha[100];
+    int valor;
+    char extra;
+
+    while (1) {
+        printf("%s", mensagem);
+        if (fgets(linha, sizeof(linha), stdin) == NULL) {
+            return 0;
+        }
+        if (sscanf(linha, "%d %c", &valor, &extra) == 1) {
+            return valor;
+        }
+        printf("Digite um numero inteiro valido.\n");
+    }
+}
+
+void pausar(void) {
+    printf("\nPressione ENTER para continuar...");
+    getchar();
+}
+
+/* ---------- Arquivos ---------- */
+
+void salvarTimes(void) {
+    FILE *arquivo = fopen("times.txt", "w");
+    int i;
+
+    if (arquivo == NULL) {
+        printf("Erro ao salvar times.txt.\n");
+        return;
+    }
+
+    for (i = 0; i < qtdTimes; i++) {
+        fprintf(arquivo, "%d|%s|%s|%s\n",
+                times[i].id, times[i].nome,
+                times[i].cidade, times[i].treinador);
+    }
+    fclose(arquivo);
+}
+
+void carregarTimes(void) {
+    FILE *arquivo = fopen("times.txt", "r");
+
+    if (arquivo == NULL) {
+        const char *nomes[MAX_TIMES] = {
+            "Novorizontino", "Gremio", "Internacional", "Flamengo",
+            "Palmeiras", "Paysandu", "Amazonas", "Brasiliense",
+            "Atletico-MG", "Vasco da Gama", "Novo Hamburgo", "Aimore",
+            "Pau FC", "Cambridge United", "A.E. Portao", "Bahia",
+            "Mirassol", "Juventude", "Associacao Atletica Ponte Preta",
+            "Inter de Limeira"
+        };
+        int i;
+
+        qtdTimes = MAX_TIMES;
+        for (i = 0; i < qtdTimes; i++) {
+            times[i].id = i + 1;
+            strcpy(times[i].nome, nomes[i]);
+            strcpy(times[i].cidade, "Nao informada");
+            strcpy(times[i].treinador, "Nao informado");
+        }
+        salvarTimes();
+        return;
+    }
+
+    qtdTimes = 0;
+    while (qtdTimes < MAX_TIMES &&
+           fscanf(arquivo, "%d|%59[^|]|%49[^|]|%59[^\n]\n",
+                  &times[qtdTimes].id, times[qtdTimes].nome,
+                  times[qtdTimes].cidade, times[qtdTimes].treinador) == 4) {
+        qtdTimes++;
+    }
+    fclose(arquivo);
+}
+
+void salvarJogadores(void) {
+    FILE *arquivo = fopen("jogadores.txt", "w");
+    int i;
+
+    if (arquivo == NULL) {
+        printf("Erro ao salvar jogadores.txt.\n");
+        return;
+    }
+
+    for (i = 0; i < qtdJogadores; i++) {
+        fprintf(arquivo, "%d|%s|%d|%d|%d\n",
+                jogadores[i].id, jogadores[i].nome,
+                jogadores[i].idade, jogadores[i].camisa,
+                jogadores[i].idTime);
+    }
+    fclose(arquivo);
+}
+
+void carregarJogadores(void) {
+    FILE *arquivo = fopen("jogadores.txt", "r");
+
+    qtdJogadores = 0;
+    if (arquivo == NULL) {
+        /* Excecao solicitada no projeto: Luis Suarez no Gremio. */
+        int i;
+        for (i = 0; i < qtdTimes; i++) {
+            if (strcmp(times[i].nome, "Gremio") == 0) {
+                jogadores[0].id = 1;
+                strcpy(jogadores[0].nome, "Luis Suarez");
+                jogadores[0].idade = 0; /* preencher se desejar */
+                jogadores[0].camisa = 0; /* preencher se desejar */
+                jogadores[0].idTime = times[i].id;
+                qtdJogadores = 1;
+                break;
+            }
+        }
+        salvarJogadores();
+        return;
+    }
+
+    while (qtdJogadores < MAX_JOGADORES &&
+           fscanf(arquivo, "%d|%79[^|]|%d|%d|%d\n",
+                  &jogadores[qtdJogadores].id,
+                  jogadores[qtdJogadores].nome,
+                  &jogadores[qtdJogadores].idade,
+                  &jogadores[qtdJogadores].camisa,
+                  &jogadores[qtdJogadores].idTime) == 5) {
+        qtdJogadores++;
+    }
+    fclose(arquivo);
+}
+
+/* ---------- Times ---------- */
+
+int indiceTimePorId(int id) {
+    int i;
+    for (i = 0; i < qtdTimes; i++) {
+        if (times[i].id == id) return i;
+    }
+    return -1;
+}
+
+void listarTimes(void) {
+    int i;
+    printf("\n========== CLUBES CADASTRADOS ==========\n");
+    for (i = 0; i < qtdTimes; i++) {
+        printf("%2d - %s | Cidade: %s | Treinador: %s\n",
+               times[i].id, times[i].nome,
+               times[i].cidade, times[i].treinador);
+    }
+}
+
+void editarTime(void) {
+    int id = lerInteiro("ID do time que deseja alterar: ");
+    int indice = indiceTimePorId(id);
+
+    if (indice == -1) {
+        printf("Time nao encontrado.\n");
+        return;
+    }
+
+    lerTexto("Novo nome: ", times[indice].nome, sizeof(times[indice].nome));
+    lerTexto("Cidade: ", times[indice].cidade, sizeof(times[indice].cidade));
+    lerTexto("Treinador: ", times[indice].treinador, sizeof(times[indice].treinador));
+    salvarTimes();
+    printf("Time atualizado!\n");
+}
+
+void buscarTime(void) {
+    char nome[60];
+    int i, encontrou = 0;
+
+    lerTexto("Digite o nome (ou parte do nome) do time: ", nome, sizeof(nome));
+    for (i = 0; i < qtdTimes; i++) {
+        if (strstr(times[i].nome, nome) != NULL) {
+            printf("ID: %d | %s | %s | Treinador: %s\n",
+                   times[i].id, times[i].nome,
+                   times[i].cidade, times[i].treinador);
+            encontrou = 1;
+        }
+    }
+    if (!encontrou) printf("Nenhum time encontrado.\n");
+}
+
+/* ---------- Jogadores ---------- */
+
+void cadastrarJogador(void) {
+    Jogador novo;
+    int idTime;
+
+    if (qtdJogadores >= MAX_JOGADORES) {
+        printf("Limite de jogadores atingido.\n");
+        return;
+    }
+
+    listarTimes();
+    idTime = lerInteiro("\nDigite o ID do time do jogador: ");
+    if (indiceTimePorId(idTime) == -1) {
+        printf("ID de time invalido.\n");
+        return;
+    }
+
+    novo.id = 1;
+    if (qtdJogadores > 0) novo.id = jogadores[qtdJogadores - 1].id + 1;
+    novo.idTime = idTime;
+
+    lerTexto("Nome do jogador: ", novo.nome, sizeof(novo.nome));
+    novo.idade = lerInteiro("Idade: ");
+    novo.camisa = lerInteiro("Numero da camisa: ");
+
+    jogadores[qtdJogadores] = novo;
+    qtdJogadores++;
+    salvarJogadores();
+    printf("Jogador cadastrado!\n");
+}
+
+void listarJogadores(void) {
+    int i, indice;
+    printf("\n========== JOGADORES ==========\n");
+    if (qtdJogadores == 0) {
+        printf("Nenhum jogador cadastrado.\n");
+        return;
+    }
+
+    for (i = 0; i < qtdJogadores; i++) {
+        indice = indiceTimePorId(jogadores[i].idTime);
+        printf("ID: %d | %s | Idade: %d | Camisa: %d | Time: %s\n",
+               jogadores[i].id, jogadores[i].nome,
+               jogadores[i].idade, jogadores[i].camisa,
+               indice >= 0 ? times[indice].nome : "Time nao encontrado");
+    }
+}
+
+void alterarJogador(void) {
+    int id = lerInteiro("ID do jogador que deseja alterar: ");
+    int i, novoTime;
+
+    for (i = 0; i < qtdJogadores; i++) {
+        if (jogadores[i].id == id) {
+            lerTexto("Novo nome: ", jogadores[i].nome, sizeof(jogadores[i].nome));
+            jogadores[i].idade = lerInteiro("Nova idade: ");
+            jogadores[i].camisa = lerInteiro("Novo numero da camisa: ");
+            listarTimes();
+            novoTime = lerInteiro("Novo ID do time: ");
+            if (indiceTimePorId(novoTime) != -1) {
+                jogadores[i].idTime = novoTime;
+            } else {
+                printf("Time invalido; o time anterior foi mantido.\n");
+            }
+            salvarJogadores();
+            printf("Jogador atualizado!\n");
+            return;
+        }
+    }
+    printf("Jogador nao encontrado.\n");
+}
+
+void excluirJogador(void) {
+    int id = lerInteiro("ID do jogador que deseja excluir: ");
+    int i, j;
+
+    for (i = 0; i < qtdJogadores; i++) {
+        if (jogadores[i].id == id) {
+            for (j = i; j < qtdJogadores - 1; j++) {
+                jogadores[j] = jogadores[j + 1];
+            }
+            qtdJogadores--;
+            salvarJogadores();
+            printf("Jogador excluido!\n");
+            return;
+        }
+    }
+    printf("Jogador nao encontrado.\n");
+}
+
+/* ---------- Geracao automatica das 38 rodadas ---------- */
+
+void gerarPartidas(void) {
+    int tabela[MAX_TIMES];
+    int rodada, i, j, temp, indice = 0;
+    int mandante, visitante;
+
+    qtdPartidas = 0;
+    for (i = 0; i < MAX_TIMES; i++) tabela[i] = i;
+
+    /* Primeiro turno: 19 rodadas, 10 jogos por rodada. */
+    for (rodada = 1; rodada <= 19; rodada++) {
+        for (i = 0; i < 10; i++) {
+            mandante = tabela[i];
+            visitante = tabela[MAX_TIMES - 1 - i];
+
+            if ((rodada + i) % 2 == 0) {
+                temp = mandante;
+                mandante = visitante;
+                visitante = temp;
+            }
+
+            partidas[indice].rodada = rodada;
+            partidas[indice].mandante = mandante;
+            partidas[indice].visitante = visitante;
+            partidas[indice].golsMandante = 0;
+            partidas[indice].golsVisitante = 0;
+            partidas[indice].realizada = 0;
+            indice++;
+        }
+
+        /* Mantem o primeiro clube fixo e gira os outros 19. */
+        temp = tabela[MAX_TIMES - 1];
+        for (j = MAX_TIMES - 1; j > 1; j--) {
+            tabela[j] = tabela[j - 1];
+        }
+        tabela[1] = temp;
+    }
+
+    /* Returno: repete os confrontos invertendo o mando. */
+    for (i = 0; i < 190; i++) {
+        partidas[indice] = partidas[i];
+        partidas[indice].rodada += 19;
+        temp = partidas[indice].mandante;
+        partidas[indice].mandante = partidas[indice].visitante;
+        partidas[indice].visitante = temp;
+        partidas[indice].golsMandante = 0;
+        partidas[indice].golsVisitante = 0;
+        partidas[indice].realizada = 0;
+        indice++;
+    }
+    qtdPartidas = indice;
+}
+
+void salvarPartidas(void) {
+    FILE *arquivo = fopen("partidas.txt", "w");
+    int i;
+
+    if (arquivo == NULL) {
+        printf("Erro ao salvar partidas.txt.\n");
+        return;
+    }
+
+    for (i = 0; i < qtdPartidas; i++) {
+        fprintf(arquivo, "%d|%d|%d|%d|%d|%d\n",
+                partidas[i].rodada,
+                times[partidas[i].mandante].id,
+                times[partidas[i].visitante].id,
+                partidas[i].golsMandante,
+                partidas[i].golsVisitante,
+                partidas[i].realizada);
+    }
+    fclose(arquivo);
+}
+
+void carregarResultados(void) {
+    FILE *arquivo = fopen("partidas.txt", "r");
+    int rodada, idMandante, idVisitante, gm, gv, realizada;
+    int i, im, iv;
+
+    if (arquivo == NULL) return;
+
+    while (fscanf(arquivo, "%d|%d|%d|%d|%d|%d\n",
+                  &rodada, &idMandante, &idVisitante,
+                  &gm, &gv, &realizada) == 6) {
+        im = indiceTimePorId(idMandante);
+        iv = indiceTimePorId(idVisitante);
+        if (im == -1 || iv == -1) continue;
+
+        for (i = 0; i < qtdPartidas; i++) {
+            if (partidas[i].rodada == rodada &&
+                partidas[i].mandante == im &&
+                partidas[i].visitante == iv) {
+                partidas[i].golsMandante = gm;
+                partidas[i].golsVisitante = gv;
+                partidas[i].realizada = realizada;
+                break;
+            }
+        }
+    }
+    fclose(arquivo);
+}
+
+void listarRodada(void) {
+    int rodada = lerInteiro("Qual rodada deseja consultar (1 a 38)? ");
+    int i, encontrou = 0;
+
+    if (rodada < 1 || rodada > 38) {
+        printf("Rodada invalida.\n");
+        return;
+    }
+
+    printf("\n========== RODADA %d ==========\n", rodada);
+    for (i = 0; i < qtdPartidas; i++) {
+        if (partidas[i].rodada == rodada) {
+            printf("%-32s x %-32s",
+                   times[partidas[i].mandante].nome,
+                   times[partidas[i].visitante].nome);
+            if (partidas[i].realizada) {
+                printf("  %d x %d\n", partidas[i].golsMandante,
+                       partidas[i].golsVisitante);
+            } else {
+                printf("  (a realizar)\n");
+            }
+            encontrou = 1;
+        }
+    }
+    if (!encontrou) printf("Nenhuma partida encontrada.\n");
+}
+
+void registrarResultados(void) {
+    int rodada = lerInteiro("Informe a rodada (1 a 38): ");
+    int i, gm, gv, opcao;
+
+    if (rodada < 1 || rodada > 38) {
+        printf("Rodada invalida.\n");
+        return;
+    }
+
+    for (i = 0; i < qtdPartidas; i++) {
+        if (partidas[i].rodada == rodada) {
+            printf("\n%s x %s\n",
+                   times[partidas[i].mandante].nome,
+                   times[partidas[i].visitante].nome);
+
+            if (partidas[i].realizada) {
+                printf("Placar atual: %d x %d\n",
+                       partidas[i].golsMandante,
+                       partidas[i].golsVisitante);
+                opcao = lerInteiro("Digite 1 para alterar o placar ou 0 para manter: ");
+                if (opcao != 1) continue;
+            }
+
+            gm = lerInteiro("Gols do mandante: ");
+            gv = lerInteiro("Gols do visitante: ");
+            if (gm < 0 || gv < 0) {
+                printf("Placar nao pode ser negativo. Partida nao alterada.\n");
+                continue;
+            }
+
+            partidas[i].golsMandante = gm;
+            partidas[i].golsVisitante = gv;
+            partidas[i].realizada = 1;
+        }
+    }
+
+    salvarPartidas();
+    printf("\nResultados salvos!\n");
+}
+
+/* ---------- Classificacao ---------- */
+
+void mostrarClassificacao(void) {
+    int pontos[MAX_TIMES] = {0};
+    int jogos[MAX_TIMES] = {0};
+    int vitorias[MAX_TIMES] = {0};
+    int empates[MAX_TIMES] = {0};
+    int derrotas[MAX_TIMES] = {0};
+    int golsPro[MAX_TIMES] = {0};
+    int golsContra[MAX_TIMES] = {0};
+    int saldo[MAX_TIMES] = {0};
+    int ordem[MAX_TIMES];
+    int i, a, b, temp, m, v;
+
+    for (i = 0; i < qtdTimes; i++) ordem[i] = i;
+
+    for (i = 0; i < qtdPartidas; i++) {
+        if (!partidas[i].realizada) continue;
+
+        m = partidas[i].mandante;
+        v = partidas[i].visitante;
+        jogos[m]++;
+        jogos[v]++;
+        golsPro[m] += partidas[i].golsMandante;
+        golsContra[m] += partidas[i].golsVisitante;
+        golsPro[v] += partidas[i].golsVisitante;
+        golsContra[v] += partidas[i].golsMandante;
+
+        if (partidas[i].golsMandante > partidas[i].golsVisitante) {
+            pontos[m] += 3;
+            vitorias[m]++;
+            derrotas[v]++;
+        } else if (partidas[i].golsMandante < partidas[i].golsVisitante) {
+            pontos[v] += 3;
+            vitorias[v]++;
+            derrotas[m]++;
+        } else {
+            pontos[m]++;
+            pontos[v]++;
+            empates[m]++;
+            empates[v]++;
+        }
+    }
+
+    for (i = 0; i < qtdTimes; i++) {
+        saldo[i] = golsPro[i] - golsContra[i];
+    }
+
+    /* Ordenacao: pontos, vitorias, saldo de gols e gols marcados. */
+    for (a = 0; a < qtdTimes - 1; a++) {
+        for (b = a + 1; b < qtdTimes; b++) {
+            int x = ordem[a], y = ordem[b];
+            if (pontos[y] > pontos[x] ||
+                (pontos[y] == pontos[x] && vitorias[y] > vitorias[x]) ||
+                (pontos[y] == pontos[x] && vitorias[y] == vitorias[x] && saldo[y] > saldo[x]) ||
+                (pontos[y] == pontos[x] && vitorias[y] == vitorias[x] &&
+                 saldo[y] == saldo[x] && golsPro[y] > golsPro[x])) {
+                temp = ordem[a];
+                ordem[a] = ordem[b];
+                ordem[b] = temp;
+            }
+        }
+    }
+
+    printf("\n================ CLASSIFICACAO ================\n");
+    printf("POS  TIME                              PTS  J  V  E  D  GP  GC  SG\n");
+    for (i = 0; i < qtdTimes; i++) {
+        int t = ordem[i];
+        printf("%-4d %-33.33s %3d %2d %2d %2d %2d %3d %3d %3d\n",
+               i + 1, times[t].nome, pontos[t], jogos[t],
+               vitorias[t], empates[t], derrotas[t],
+               golsPro[t], golsContra[t], saldo[t]);
+    }
+}
+
+/* ---------- Menu principal ---------- */
+
+void menu(void) {
+    int opcao;
+
+    do {
+        printf("\n============================================\n");
+        printf("     SISTEMA DO CAMPEONATO BRASILEIRO\n");
+        printf("============================================\n");
+        printf("1 - Listar times\n");
+        printf("2 - Buscar time\n");
+        printf("3 - Alterar dados de um time\n");
+        printf("4 - Cadastrar jogador\n");
+        printf("5 - Listar jogadores\n");
+        printf("6 - Alterar jogador\n");
+        printf("7 - Excluir jogador\n");
+        printf("8 - Listar partidas de uma rodada\n");
+        printf("9 - Registrar/alterar placares de uma rodada\n");
+        printf("10 - Ver classificacao\n");
+        printf("0 - Sair\n");
+
+        opcao = lerInteiro("Escolha uma opcao: ");
+
+        switch (opcao) {
+            case 1: listarTimes(); pausar(); break;/******************************************************************************
+
+Welcome to GDB Online.
+  GDB online is an online compiler and debugger tool for C, C++, Python, PHP, Ruby, 
+  C#, OCaml, VB, Perl, Swift, Prolog, Javascript, Pascal, COBOL, HTML, CSS, JS
+  Code, Compile, Run and Debug online from anywhere in world.
+
+*******************************************************************************/
+
+
+void listarRodadas() {
+    int i;
+
+    printf("\n===== RODADAS DA SERIE OURO =====\n");
+
+    for (int r = 1; r <= 5; r++) {
+
+        printf("\n--- RODADA %d ---\n", r);
+
+        for (i = 0; i < PARTIDAS; i++) {
+
+            if (partidas[i].rodada == r) {
+
+                printf("Jogo %02d: %s x %s",
+                    i + 1,
+                    times[partidas[i].time1].nome,
+                    times[partidas[i].time2].nome);
+
+                if (partidas[i].realizado) {
+                    printf(" | %d x %d",
+                        partidas[i].sets1,
+                        partidas[i].sets2);
+                } else {
+                    printf(" | PENDENTE");
+                }
+
+                printf("\n");
+            }
+        }
+    }
+}
+
+void adicionarResultado() {
+    int id, s1, s2;
+
+    listarRodadas();
+
+    printf("\nDigite o numero do jogo: ");
+    scanf("%d", &id);
+
+    if (id < 1 || id > PARTIDAS) {
+        printf("Jogo invalido!\n");
+        return;
+    }
+
+    id--;
+
+    printf("\n%s x %s\n",
+        times[partidas[id].time1].nome,
+        times[partidas[id].time2].nome);
+
+    do {
+        printf("Sets do primeiro time: ");
+        scanf("%d", &s1);
+
+        printf("Sets do segundo time: ");
+        scanf("%d", &s2);
+
+        if (!((s1 == 2 && (s2 == 0 || s2 == 1)) ||
+              (s2 == 2 && (s1 == 0 || s1 == 1)))) {
+
+            printf("Resultado invalido! Digite um placar valido.\n");
+        }
+
+    } while (!((s1 == 2 && (s2 == 0 || s2 == 1)) ||
+               (s2 == 2 && (s1 == 0 || s1 == 1))));
+
+    partidas[id].sets1 = s1;
+    partidas[id].sets2 = s2;
+    partidas[id].realizado = 1;
+
+    printf("\nResultado registrado com sucesso!\n");
+}
+
+void classificacao() {
+
+    int pontos[TIMES] = {0};
+    int vitorias[TIMES] = {0};
+    int derrotas[TIMES] = {0};
+    int setsPro[TIMES] = {0};
+    int setsContra[TIMES] = {0};
+
+    int i, j;
+
+    for (i = 0; i < PARTIDAS; i++) {
+
+        if (!partidas[i].realizado)
+            continue;
+
+        int a = partidas[i].time1;
+        int b = partidas[i].time2;
+
+        int s1 = partidas[i].sets1;
+        int s2 = partidas[i].sets2;
+
+        setsPro[a] += s1;
+        setsContra[a] += s2;
+
+        setsPro[b] += s2;
+        setsContra[b] += s1;
+
+        if (s1 > s2) {
+            vitorias[a]++;
+            derrotas[b]++;
+
+            pontos[a] += (s2 == 0) ? 3 : 2;
+
+            if (s2 == 1)
+                pontos[b]++;
+        } else {
+            vitorias[b]++;
+            derrotas[a]++;
+
+            pontos[b] += (s1 == 0) ? 3 : 2;
+
+            if (s1 == 1)
+                pontos[a]++;
+        }
+    }
+
+    int ordem[TIMES];
+
+    for (i = 0; i < TIMES; i++)
+        ordem[i] = i;
+
+    for (i = 0; i < TIMES - 1; i++) {
+        for (j = i + 1; j < TIMES; j++) {
+
+            int a = ordem[i];
+            int b = ordem[j];
+
+            int saldoA = setsPro[a] - setsContra[a];
+            int saldoB = setsPro[b] - setsContra[b];
+
+            if (pontos[b] > pontos[a] ||
+               (pontos[b] == pontos[a] &&
+                vitorias[b] > vitorias[a]) ||
+               (pontos[b] == pontos[a] &&
+                vitorias[b] == vitorias[a] &&
+                saldoB > saldoA)) {
+
+                int aux = ordem[i];
+                ordem[i] = ordem[j];
+                ordem[j] = aux;
+            }
+        }
+    }
+            case 2: buscarTime(); pausar(); break;
+            case 3: editarTime(); pausar(); break;
+            case 4: cadastrarJogador(); pausar(); break;
+            case 5: listarJogadores(); pausar(); break;
+            case 6: alterarJogador(); pausar(); break;
+            case 7: excluirJogador(); pausar(); break;
+            case 8: listarRodada(); pausar(); break;
+            case 9: registrarResultados(); pausar(); break;
+            case 10: mostrarClassificacao(); pausar(); break;
+            case 0: printf("Dados salvos. Encerrando o sistema...\n"); break;
+            default: printf("Opcao invalida.\n"); pausar();
+        }
+    } while (opcao != 0);
+}
+
+int main(void) {
+    carregarTimes();
+    carregarJogadores();
+    gerarPartidas();
+    carregarResultados();
+
+    printf("Sistema iniciado com %d clubes e %d partidas.\n",
+           qtdTimes, qtdPartidas);
+    menu();
+
+    salvarTimes();
+    salvarJogadores();
+    salvarPartidas();
+    return 0;
+}
